@@ -1,116 +1,32 @@
-# Ceres 入门示例
+# Ceres + OpenCV 小球轨迹拟合
 
-本项目包含一个最小可运行的 Ceres Solver 示例：最小化 `(10 - x)^2`，从初值 `x=5` 迭代收敛到 `x=10`。
+本项目使用 OpenCV 从 60fps 视频中提取蓝色小球轨迹，并用 Ceres Solver 拟合指数阻尼运动模型的参数。
 
-## 目录结构
+## 技术实现
 
-```
-Ceres_test/
-├── CMakeLists.txt
-├── src/
-│   └── main.cpp
-└── resource/ (可选)
-```
+### OpenCV 轨迹提取
+- **视频读取**：逐帧读取视频，使用 `cv::VideoCapture`。
+- **颜色分割**：转换 HSV 空间，阈值过滤蓝色区域（`cv::inRange`），生成二值掩码。
+- **形态学处理**：腐蚀/膨胀去噪（`cv::erode`、`cv::dilate`）。
+- **轮廓检测**：提取最大轮廓（`cv::findContours`），计算质心（`cv::moments`），记录像素坐标 `(x, y)` 和时间戳 `t`。
 
-## 依赖
-- CMake (>= 3.14)
-- C++ 编译器（GCC/Clang）
-- Ceres Solver
-  - 依赖：Eigen、glog、gflags、SuiteSparse（可选但推荐）
-
-## 在 Linux 上安装 Ceres
-
-你可以从系统包管理器、Conda、vcpkg 或源码安装，任选其一。
-
-### 方案 A：APT（Ubuntu/Debian）
-```bash
-sudo apt-get update
-sudo apt-get install -y cmake build-essential
-sudo apt-get install -y libceres-dev
-```
-> 说明：`libceres-dev` 会拉取常见依赖（Eigen、glog 等）。如果系统较老版本，可补充：`sudo apt-get install -y libeigen3-dev libgoogle-glog-dev libgflags-dev libsuitesparse-dev`。
-
-### 方案 B：DNF（Fedora/RHEL/CentOS Stream）
-```bash
-sudo dnf install -y cmake make gcc-c++
-sudo dnf install -y ceres-solver ceres-solver-devel eigen3-devel gflags-devel glog-devel suitesparse-devel
-```
-
-### 方案 C：Pacman（Arch/Manjaro）
-```bash
-sudo pacman -S --needed cmake gcc
-sudo pacman -S --needed ceres-solver eigen glog gflags suitesparse
-```
-
-### 方案 D：Conda（跨平台、无 sudo）
-```bash
-conda create -n ceres_env -y
-conda activate ceres_env
-conda install -c conda-forge -y ceres-solver
-```
-> 使用 Conda 时，配置步骤加上一行：`-DCMAKE_PREFIX_PATH=$CONDA_PREFIX` 让 CMake 找到 Ceres。
-
-### 方案 E：vcpkg（跨平台、无 sudo）
-```bash
-# 安装 vcpkg（已安装可跳过）
-git clone https://github.com/microsoft/vcpkg.git
-./vcpkg/bootstrap-vcpkg.sh
-# 安装 ceres
-./vcpkg/vcpkg install ceres[suitesparse]
-```
-配置 CMake 时添加：
-```bash
--DCMAKE_TOOLCHAIN_FILE=$(pwd)/vcpkg/scripts/buildsystems/vcpkg.cmake
-```
-
-### 方案 F：源码构建
-```bash
-# 依赖（示例为 Ubuntu）
-sudo apt-get update
-sudo apt-get install -y cmake build-essential libeigen3-dev libgoogle-glog-dev libgflags-dev libsuitesparse-dev
-
-# 构建 Ceres
-git clone https://github.com/ceres-solver/ceres-solver.git
-cd ceres-solver
-cmake -S . -B build -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-sudo cmake --install build
-```
-如安装到自定义前缀，配置时可设置：
-```bash
--DCMAKE_PREFIX_PATH=/your/prefix
-# 或显式指定
--DCeres_DIR=/your/prefix/lib/cmake/Ceres
-```
+### Ceres 参数拟合
+- **模型**：指数阻尼抛体运动（y 向下为正）。
+  - x(t) = x0 + (vx0 / k) * (1 - e^{-k t})
+  - y(t) = y0 + ((vy0 + g/k) / k) * (1 - e^{-k t}) - (g/k) * t
+- **残差函数**：`DampedBallResidual`，使用 `AutoDiffCostFunction` 自动求导，计算预测与观测的差值。
+- **参数**：拟合 `[vx0, vy0, g, k]`，施加边界约束（g ∈ [100, 1000] px/s², k ∈ [0.01, 1] 1/s）。
+- **优化**：最小化残差平方和，使用 Huber 损失函数增强鲁棒性。
 
 ## 构建与运行
-
-成功安装 Ceres 后，在项目根目录执行：
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-./build/ceres_hello
+./build/main
 ```
-如果你通过 Conda 安装，请在第一条命令追加：
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$CONDA_PREFIX
-```
-若使用 vcpkg，追加：
-```bash
--DCMAKE_TOOLCHAIN_FILE=/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake
-```
+输出拟合参数和带标注的视频 [`build/annotated.avi`](build/annotated.avi )。
 
-## 代码要点
-- `Problem`：装配优化变量与残差（误差）项。
-- `CostFunction`：定义残差计算（可使用 `AutoDiffCostFunction` 自动求导）。
-- `LossFunction`：鲁棒核（本例未使用，传 `nullptr` 等价于普通最小二乘）。
-- `Solver`：配置求解选项并运行求解，获取 `Summary` 报告。
+## 依赖
+- CMake, C++, OpenCV, Ceres Solver (含 Eigen, glog, gflags)。
 
-示例残差：`r = 10 - x`，使得目标函数 `min (10 - x)^2`，收敛解为 `x=10`。
-
-## 常见问题
-- CMake 报错 `Could not find Ceres`：未安装或未在 CMake 路径中。按照上面安装方式，并补充 `CMAKE_PREFIX_PATH`/`Ceres_DIR`。
-- 链接找不到 glog/gflags：按系统包管理器安装对应 `-dev` 包，或使用 Conda/vcpkg。
-
-## 参考
-- Ceres 官方文档：https://ceres-solver.googlesource.com/ceres-solver/+/master/docs/index.rst
+参考：Ceres 文档 (https://ceres-solver.googlesource.com/ceres-solver)。

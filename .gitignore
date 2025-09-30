@@ -1,7 +1,14 @@
-build/
+build/.cache
+build/.cmake
+build/Testing
+build/cmake_install.cmake
+build/compile_commands.json
+build/Makefile
 .vscode/
 CMakeCache.txt
 CMakeFiles/
 cmake-install.cmake
 install_manifest.txt
 .clang-format
+Ceres_test.code-workspace
+.clang-format:Zone.Identifier
