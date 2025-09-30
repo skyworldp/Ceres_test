@@ -29,4 +29,3 @@ cmake --build build -j
 ## 依赖
 - CMake, C++, OpenCV, Ceres Solver (含 Eigen, glog, gflags)。
 
-参考：Ceres 文档 (https://ceres-solver.googlesource.com/ceres-solver)。
