@@ -1,0 +1,7 @@
+build/
+.vscode/
+CMakeCache.txt
+CMakeFiles/
+cmake-install.cmake
+install_manifest.txt
+.clang-format
